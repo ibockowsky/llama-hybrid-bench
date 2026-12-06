@@ -24,8 +24,9 @@ override-tensor = per_layer_token_embd=CPU
 # Place MoE experts in host RAM and dynamically cache hot experts on the GPU
 cpu-moe = true
 moe-cache-mib = 20480
-# Tune via llama.cpp scripts/moe-cache-tune.py (0.0 = PCIe upload, >0 = CPU miss compute)
-moe-cache-cpu-share = 0.0
+# Tune via sweep or scripts/moe-cache-tune.py (on dual-CCD Ryzen 9 9950X3D, threads=8 + cpu-share=1.0 peaked at +7.6% warm decode)
+threads = 8
+moe-cache-cpu-share = 1.0
 n-gpu-layers = 99
 flash-attn = on
 ctx-size = 131072
