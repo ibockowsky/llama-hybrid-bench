@@ -26,9 +26,16 @@ Available MoE Cache (MiB) ≈ Total VRAM
 - **Expect a cold first turn:** after loading a model, request #1 populates the GPU expert cache (typically 35–50% slower in decode and 2–3× slower in prefill). Always report both **cold** and **warm** speeds.
 - **Tune `--moe-cache-cpu-share` and `-t` together (especially on dual-CCD CPUs like Ryzen 9 9950X3D):** when a routed expert misses the GPU cache, `0.0` transfers it over PCIe to GPU, while `1.0` computes misses directly on the CPU from host DDR5 RAM. On a dual-CCD Ryzen 9 9950X3D (16 physical cores, 8 per CCD), setting **`threads = 8`** (single CCD, avoiding cross-CCD Infinity Fabric stalls) paired with **`moe-cache-cpu-share = 1.0`** lifted warm `Qwen4-35B-Q8` decode from `136.0 t/s` (`t=16, share=0.0`) to **`146.4 t/s`** (+7.6%) and cold decode from `72.2` to **`77.1 t/s`** at identical VRAM usage, whereas mixed splits (`share=0.25–0.50` at `t=16`) dropped to `115 t/s`.
 
-## 3. Speculative Decoding (`MTP` / `dspark` / `eagle3`)
+## 3. Speculative Decoding (`MTP` / `dspark` / `dflash` / `eagle3`)
 
 - MTP / draft sidecars typically consume **0.5–2.4 GB VRAM** and can boost warm decode by **+15–30%** when acceptance is high.
+- **Always quantize the draft model's KV cache on large contexts (`131K`):** leaving `dspark` / `dflash` draft KV cache at default `f16` allocates an extra ~4+ GB of VRAM and silently spills into Windows WDDM Shared GPU Memory — collapsing prefill by **16×** (`5,091 → 316 t/s` in our RTX 5090 testing on `Inkling-2-Mini`). Explicitly set:
+  ```ini
+  spec-draft-type-k = q8_0
+  spec-draft-type-v = q8_0
+  spec-draft-n-ubatch = 512
+  ```
+  This recovered full **5,153 t/s** prefill while keeping **183 t/s** decode and freeing **2.3 GB VRAM**.
 - Always sweep `--spec-draft-n-max` (`off / 1 / 2 / 3 / 4`): too high a draft length tanks acceptance and adds verification overhead, regressing speed back to autoregressive baseline.
 - On tight VRAM budgets, compare **MTP ON** vs **MTP OFF + larger `--moe-cache-mib`** (using the freed ~2 GB for hot experts).
 
